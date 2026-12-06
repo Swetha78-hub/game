@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Data Detective – 2D Educational Puzzle Game</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b132b'/%3E%3Ccircle cx='28' cy='28' r='14' fill='none' stroke='%23facc15' stroke-width='5'/%3E%3Cline x1='38' y1='38' x2='52' y2='52' stroke='%2338bdf8' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD Bar (visible during active gameplay / pause / chart modal) -->
+    <header id="hud" class="hud hidden" aria-label="Game Heads-Up Display">
+      <div class="hud-left">
+        <div class="hud-badge hud-level">
+          <span class="hud-label">CASE</span>
+          <span id="hud-level-text" class="hud-value">L1: The First Clue</span>
+        </div>
+        <div class="hud-badge hud-objective">
+          <span class="hud-label">OBJECTIVE</span>
+          <span id="hud-objective-text" class="hud-value">Inspect Chart Station 1</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="hud-stat" title="Clues Collected">
+          <span class="hud-icon" aria-hidden="true">&#128269;</span>
+          <div>
+            <span class="hud-label">CLUES</span>
+            <span id="hud-clues-text" class="hud-value">0 / 2</span>
+          </div>
+        </div>
+        <div class="hud-stat" title="Player Health">
+          <span class="hud-icon" aria-hidden="true">&#10084;&#65039;</span>
+          <div class="health-wrap">
+            <span class="hud-label">HEALTH <strong id="hud-health-text">100</strong></span>
+            <div class="health-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div id="hud-health-fill" class="health-fill" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="hud-stat" title="Countdown Timer">
+          <span class="hud-icon" aria-hidden="true">&#9201;&#65039;</span>
+          <div>
+            <span class="hud-label">TIME</span>
+            <span id="hud-timer-text" class="hud-value">02:00</span>
+          </div>
+        </div>
+        <div class="hud-stat" title="Score">
+          <span class="hud-icon" aria-hidden="true">&#11088;</span>
+          <div>
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score-text" class="hud-value">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-hud-sound" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+        <button id="btn-hud-pause" class="icon-btn" type="button" title="Pause Game (Esc)" aria-label="Pause Game">&#10074;&#10074;</button>
+      </div>
+    </header>
+
+    <!-- Main Stage Container -->
+    <main class="stage-container">
+      <canvas id="game-canvas" width="960" height="560" aria-label="Data Detective Game Canvas"></canvas>
+
+      <!-- Floating Feedback Toast (inside stage) -->
+      <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+      <!-- Mobile Touch Controls -->
+      <div id="mobile-controls" class="mobile-controls hidden" aria-label="Touch Controls">
+        <div class="dpad">
+          <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Move Up">&#9650;</button>
+          <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Move Left">&#9664;</button>
+          <div class="dpad-center"></div>
+          <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Move Right">&#9654;</button>
+          <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Move Down">&#9660;</button>
+        </div>
+        <button id="btn-mobile-interact" type="button" class="action-btn" aria-label="Interact with object">
+          <span>&#128269;</span>
+          <small>INSPECT</small>
+        </button>
+      </div>
+
+      <!-- OVERLAY: MAIN MENU -->
+      <section id="screen-main-menu" class="overlay-screen" aria-labelledby="main-title">
+        <div class="menu-card hero-card">
+          <div class="hero-badge">EDUCATIONAL PUZZLE ADVENTURE</div>
+          <h1 id="main-title" class="game-title">
+            <span class="title-icon" aria-hidden="true">&#128373;&#65039;</span>
+            DATA DETECTIVE
+          </h1>
+          <p class="hero-subtitle">
+            Interpret bar charts, comparative graphs, line trends, and pie charts to uncover hidden clues and crack the final case.
+          </p>
+          <div class="menu-actions">
+            <button id="btn-start-game" class="btn btn-primary btn-lg" type="button">Start Investigation</button>
+            <button id="btn-level-select" class="btn btn-secondary" type="button">Level Selection</button>
+            <button id="btn-instructions" class="btn btn-secondary" type="button">How to Play</button>
+            <button id="btn-menu-sound" class="btn btn-ghost" type="button">Sound: ON</button>
+          </div>
+          <div class="controls-strip">
+            <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+            <span><kbd>E</kbd> / <kbd>Space</kbd> Inspect</span>
+            <span><kbd>Esc</kbd> Pause</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: INSTRUCTIONS MODAL -->
+      <section id="screen-instructions" class="overlay-screen hidden" aria-labelledby="instructions-title">
+        <div class="menu-card wide-card">
+          <h2 id="instructions-title" class="modal-title">Detective Field Manual</h2>
+          <div class="instructions-grid">
+            <div class="info-box">
+              <h3>1. Explore &amp; Inspect</h3>
+              <p>Move your detective with <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> (or on-screen D-pad). Approach glowing blue <strong>Chart Stations</strong> and press <kbd>E</kbd> or <kbd>Space</kbd>.</p>
+            </div>
+            <div class="info-box">
+              <h3>2. Read the Data</h3>
+              <p>Analyze bar charts, comparative tables, line trends, and pie charts. Select the correct answer to unlock hidden evidence clues.</p>
+            </div>
+            <div class="info-box">
+              <h3>3. Collect &amp; Avoid Hazards</h3>
+              <p>Pick up yellow <strong>Evidence Clues</strong> (some levels require a specific order!) while avoiding red moving security scanners.</p>
+            </div>
+            <div class="info-box">
+              <h3>4. Scoring &amp; Timer</h3>
+              <p><strong>+100</strong> per correct answer (<strong>+50</strong> first-try bonus), <strong>+50</strong> per clue, <strong>+200</strong> level clear. Wrong answers cost <strong>-20</strong> pts; hazards cost <strong>-10</strong> pts &amp; health.</p>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button id="btn-instructions-close" class="btn btn-primary" type="button">Back to Headquarters</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: LEVEL SELECT -->
+      <section id="screen-level-select" class="overlay-screen hidden" aria-labelledby="level-select-title">
+        <div class="menu-card wide-card">
+          <div class="section-header">
+            <h2 id="level-select-title" class="modal-title">Case Files – Level Select</h2>
+            <span id="progress-summary" class="pill-badge">0 / 4 Cases Solved</span>
+          </div>
+          <div id="level-grid" class="level-grid"></div>
+          <div class="modal-footer">
+            <button id="btn-level-select-back" class="btn btn-secondary" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: CHART INTERACTION PANEL -->
+      <section id="screen-chart" class="overlay-screen hidden" aria-labelledby="chart-title">
+        <div class="chart-modal">
+          <div class="chart-header">
+            <div>
+              <span id="chart-station-tag" class="pill-badge">CHART TERMINAL</span>
+              <h2 id="chart-title" class="chart-heading">Chart Title</h2>
+            </div>
+            <button id="btn-chart-close" class="icon-btn" type="button" title="Close Panel (Esc)" aria-label="Close Chart Panel">&times;</button>
+          </div>
+
+          <div class="chart-body">
+            <div class="chart-visual-box">
+              <canvas id="chart-canvas" width="460" height="290" aria-label="Data Visualization Chart"></canvas>
+              <div id="chart-deduction-view" class="deduction-view hidden"></div>
+            </div>
+
+            <div class="chart-qa-box">
+              <p id="chart-subtitle" class="chart-subtitle"></p>
+              <h3 id="chart-question" class="chart-question">Question text?</h3>
+              <div id="chart-options" class="chart-options"></div>
+              <div id="chart-feedback" class="chart-feedback hidden" role="alert"></div>
+              <div class="chart-actions">
+                <button id="btn-chart-continue" class="btn btn-success hidden" type="button">Collect Unlocked Clue</button>
+                <button id="btn-chart-return" class="btn btn-ghost" type="button">Close &amp; Return</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: PAUSE MENU -->
+      <section id="screen-paused" class="overlay-screen hidden" aria-labelledby="pause-title">
+        <div class="menu-card compact-card">
+          <h2 id="pause-title" class="modal-title">Investigation Paused</h2>
+          <p class="modal-subtitle">Take a breather, Detective. The clock is stopped.</p>
+          <div class="menu-actions">
+            <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+            <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart Level</button>
+            <button id="btn-pause-menu" class="btn btn-ghost" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: LEVEL COMPLETE -->
+      <section id="screen-level-complete" class="overlay-screen hidden" aria-labelledby="complete-title">
+        <div class="menu-card compact-card success-card">
+          <div class="status-emblem success-emblem" aria-hidden="true">&#10004;</div>
+          <h2 id="complete-title" class="modal-title">Case Solved!</h2>
+          <p id="complete-message" class="modal-subtitle">All evidence secured and verified.</p>
+          <div class="summary-stats">
+            <div class="summary-row"><span>Level Score Earned</span><strong id="complete-score">0</strong></div>
+            <div class="summary-row"><span>Clues Discovered</span><strong id="complete-clues">0 / 0</strong></div>
+            <div class="summary-row"><span>Time Remaining</span><strong id="complete-time">00:00</strong></div>
+            <div class="summary-row"><span>Total Campaign Score</span><strong id="complete-total">0</strong></div>
+          </div>
+          <div class="menu-actions">
+            <button id="btn-next-level" class="btn btn-success btn-lg" type="button">Next Level</button>
+            <button id="btn-complete-replay" class="btn btn-secondary" type="button">Replay Level</button>
+            <button id="btn-complete-menu" class="btn btn-ghost" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: GAME OVER -->
+      <section id="screen-game-over" class="overlay-screen hidden" aria-labelledby="gameover-title">
+        <div class="menu-card compact-card danger-card">
+          <div class="status-emblem danger-emblem" aria-hidden="true">!</div>
+          <h2 id="gameover-title" class="modal-title">Investigation Failed</h2>
+          <p id="gameover-reason" class="modal-subtitle">Time ran out before the evidence was secured.</p>
+          <div class="summary-stats">
+            <div class="summary-row"><span>Level Score</span><strong id="gameover-score">0</strong></div>
+            <div class="summary-row"><span>Clues Found</span><strong id="gameover-clues">0 / 0</strong></div>
+          </div>
+          <div class="menu-actions">
+            <button id="btn-retry-level" class="btn btn-primary btn-lg" type="button">Retry Level</button>
+            <button id="btn-gameover-menu" class="btn btn-ghost" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: FINAL VICTORY -->
+      <section id="screen-final-victory" class="overlay-screen hidden" aria-labelledby="victory-title">
+        <div class="menu-card wide-card victory-card">
+          <canvas id="victory-confetti" class="confetti-canvas" width="760" height="440" aria-hidden="true"></canvas>
+          <div class="victory-content">
+            <div class="hero-badge victory-badge">MASTER DATA DETECTIVE</div>
+            <h2 id="victory-title" class="game-title victory-title">Case Closed! Mystery Solved!</h2>
+            <p class="hero-subtitle">
+              Outstanding deduction! You combined bar charts, comparative metrics, line trends, and pie charts to recover the Master Evidence File at Detective Headquarters.
+            </p>
+            <div class="victory-score-banner">
+              <span>TOTAL CAMPAIGN SCORE</span>
+              <strong id="victory-total-score">0</strong>
+            </div>
+            <div id="victory-levels-list" class="victory-levels"></div>
+            <div class="menu-actions row-actions">
+              <button id="btn-play-again" class="btn btn-success btn-lg" type="button">Play Again</button>
+              <button id="btn-victory-menu" class="btn btn-secondary btn-lg" type="button">Main Menu</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Core Scripts (classic deferred loading so file:// and HTTP servers both work out of the box) -->
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/scoring.js"></script>
+  <script defer src="js/collision.js"></script>
+  <script defer src="js/controls.js"></script>
+  <script defer src="js/player.js"></script>
+  <script defer src="js/chartSystem.js"></script>
+  <script defer src="js/hud.js"></script>
+  <script defer src="js/levels/level1.js"></script>
+  <script defer src="js/levels/level2.js"></script>
+  <script defer src="js/levels/level3.js"></script>
+  <script defer src="js/levels/level4.js"></script>
+  <script defer src="js/levelManager.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/game.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>

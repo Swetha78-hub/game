@@ -1,0 +1,25 @@
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Logs & temp files
+*.log
+npm-debug.log*
+tmp/
+temp/
+
+# Dependencies & build artifacts (if added locally)
+node_modules/
+dist/
+coverage/
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
