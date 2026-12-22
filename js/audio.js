@@ -97,6 +97,24 @@
       this._tone(110, 0.18, 'square', 0.09, 0.06);
     }
 
+    playPickup() {
+      this._tone(660, 0.08, 'sine', 0.11, 0);
+      this._tone(880, 0.1, 'triangle', 0.11, 0.06);
+      this._tone(1174.66, 0.14, 'sine', 0.1, 0.12);
+    }
+
+    playHint() {
+      this._tone(440, 0.09, 'sine', 0.09, 0);
+      this._tone(554.37, 0.12, 'sine', 0.09, 0.07);
+    }
+
+    playAchievement() {
+      const notes = [587.33, 739.99, 880, 1174.66];
+      notes.forEach((n, idx) => {
+        this._tone(n, 0.16, 'triangle', 0.12, idx * 0.07);
+      });
+    }
+
     playLevelComplete() {
       const notes = [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((n, idx) => {

@@ -86,6 +86,7 @@
         options: ['Museum', 'Library', 'Park', 'Zoo'],
         correctAnswer: 'Library',
         explanation: 'The Library recorded 35 visitors, ahead of the Zoo (30), Museum (20), and Park (15).',
+        hint: 'Compare the numbers above each bar to spot the maximum visitor count.',
         unlocksEvidence: 'l2_ev1',
         initiallyUnlocked: true,
       },
@@ -115,6 +116,7 @@
         ],
         correctAnswer: 'Team A (30 packages)',
         explanation: 'Team A delivered 12 + 18 = 30 packages, while Team B delivered 15 + 10 = 25 packages.',
+        hint: 'Add Monday + Tuesday for Team A (12 + 18) and compare against Team B (15 + 10).',
         unlocksEvidence: 'l2_ev2',
         initiallyUnlocked: true,
       },
@@ -138,6 +140,9 @@
         label: 'Lab Sample Beta',
         unlockedBy: 'l2_chart2',
       },
+    ],
+    pickups: [
+      { id: 'l2_cof1', type: 'coffee', x: 490, y: 120, w: 28, h: 28, label: 'Espresso (+15s)' },
     ],
     exit: {
       x: 862,

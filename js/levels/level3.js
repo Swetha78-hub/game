@@ -89,6 +89,7 @@
         options: ['Monday', 'Wednesday', 'Thursday', 'Friday'],
         correctAnswer: 'Friday',
         explanation: 'Rainfall reached its highest point of 25mm on Friday. Clue #1 (Rain Log) is now unlocked!',
+        hint: 'Follow the line from Mon to Fri and find the highest yellow dot.',
         unlocksEvidence: ['l3_ev1'],
         initiallyUnlocked: true,
       },
@@ -120,6 +121,7 @@
         ],
         correctAnswer: 'They increased every day',
         explanation: 'Visitors climbed steadily (+10 each day: 20, 30, 40, 50). Collect clues in order: #1 -> #2 -> #3!',
+        hint: 'Read left to right: 20 -> 30 -> 40 -> 50. Does the line go up or down each day?',
         unlocksEvidence: ['l3_ev2', 'l3_ev3'],
         initiallyUnlocked: true,
       },
@@ -155,6 +157,9 @@
         label: '#3 Dispatch Cipher',
         unlockedBy: 'l3_chart2',
       },
+    ],
+    pickups: [
+      { id: 'l3_med1', type: 'medkit', x: 620, y: 265, w: 28, h: 28, label: 'Medkit (+25 HP)' },
     ],
     exit: {
       x: 842,

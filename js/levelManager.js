@@ -11,7 +11,11 @@
     }
 
     getLevelList() {
-      return [1, 2, 3, 4].map((id) => this.levels[id]).filter(Boolean);
+      return Object.keys(this.levels)
+        .map(Number)
+        .sort((a, b) => a - b)
+        .map((id) => this.levels[id])
+        .filter(Boolean);
     }
 
     loadLevel(levelNumber) {
@@ -20,7 +24,6 @@
         throw new Error(`Level ${levelNumber} not found.`);
       }
 
-      // Deep-clone runtime entities so restarts are spotless
       const charts = template.charts.map((c) => ({
         ...c,
         solved: false,
@@ -41,6 +44,11 @@
         angle: 0,
       }));
 
+      const pickups = (template.pickups || []).map((p) => ({
+        ...p,
+        collected: false,
+      }));
+
       this.currentLevel = template;
       this.state = {
         id: template.id,
@@ -55,6 +63,7 @@
         nextExpectedSeq: 1,
         obstacles: template.obstacles.map((o) => ({ ...o })),
         hazards,
+        pickups,
         charts,
         evidence,
         exit: { ...template.exit, unlocked: false },
@@ -70,7 +79,7 @@
         const h = this.state.hazards[i];
         const dist = Math.hypot(h.endX - h.startX, h.endY - h.startY);
         if (dist > 0) {
-          h.progress += (h.speed * dt / dist) * h.direction;
+          h.progress += ((h.speed * dt) / dist) * h.direction;
           if (h.progress >= 1) {
             h.progress = 1;
             h.direction = -1;
@@ -128,7 +137,6 @@
         this.state.nextExpectedSeq += 1;
       }
 
-      // Unlock any dependent chart (e.g. Level 1 Step 2)
       let unlockedChart = null;
       if (ev.unlocksChart) {
         const nextChart = this.state.charts.find((c) => c.id === ev.unlocksChart);
@@ -140,6 +148,14 @@
 
       this._refreshExitUnlock();
       return { ok: true, evidence: ev, unlockedChart };
+    }
+
+    collectPickup(pickupId) {
+      if (!this.state) return null;
+      const item = this.state.pickups.find((p) => p.id === pickupId);
+      if (!item || item.collected) return null;
+      item.collected = true;
+      return item;
     }
 
     solveFinalMystery() {
@@ -164,6 +180,38 @@
       };
     }
 
+    getPriorityTarget() {
+      if (!this.state) return null;
+      if (this.state.exit.unlocked) {
+        return {
+          x: this.state.exit.x + this.state.exit.w / 2,
+          y: this.state.exit.y + this.state.exit.h / 2,
+          label: this.state.exit.label,
+        };
+      }
+
+      const readyEvidence = this.state.evidence.filter((e) => e.unlocked && !e.collected);
+      if (this.state.requireSequentialEvidence && readyEvidence.length > 0) {
+        const nextEv = readyEvidence.find((e) => e.seqOrder === this.state.nextExpectedSeq);
+        if (nextEv) {
+          return { x: nextEv.x + nextEv.w / 2, y: nextEv.y + nextEv.h / 2, label: nextEv.label };
+        }
+      }
+
+      if (readyEvidence.length > 0) {
+        const ev = readyEvidence[0];
+        return { x: ev.x + ev.w / 2, y: ev.y + ev.h / 2, label: ev.label };
+      }
+
+      const unsolvedCharts = this.state.charts.filter((c) => c.visible && !c.solved);
+      if (unsolvedCharts.length > 0) {
+        const ch = unsolvedCharts[0];
+        return { x: ch.x + ch.w / 2, y: ch.y + ch.h / 2, label: ch.label };
+      }
+
+      return null;
+    }
+
     getCurrentObjectiveText() {
       if (!this.state) return '';
       const unsolvedCharts = this.state.charts.filter((c) => c.visible && !c.solved);
@@ -171,18 +219,18 @@
 
       if (this.state.exit.unlocked) {
         if (this.state.finalChallenge && !this.state.finalChallenge.solved) {
-          return 'Inspect the Final Vault to solve the Master Mystery!';
+          return `Inspect ${this.state.exit.label} to solve the Mystery!`;
         }
         if (this.state.exit.type === 'terminal') {
-          return 'Activate the Central Investigation Terminal!';
+          return `Activate ${this.state.exit.label}!`;
         }
-        return 'Head to the unlocked Exit Door!';
+        return `Head to the unlocked ${this.state.exit.label}!`;
       }
 
       if (this.state.requireSequentialEvidence && readyEvidence.length > 0) {
         const nextEv = readyEvidence.find((e) => e.seqOrder === this.state.nextExpectedSeq);
         if (nextEv) {
-          return `Collect ${nextEv.label} (Order ${this.state.nextExpectedSeq}/3)`;
+          return `Collect ${nextEv.label} (Order ${this.state.nextExpectedSeq}/${this.state.evidence.length})`;
         }
       }
 

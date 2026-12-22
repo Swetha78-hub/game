@@ -7,6 +7,7 @@
     constructor(handlers = {}) {
       this.keys = new Set();
       this.touchDirs = { up: false, down: false, left: false, right: false };
+      this.touchSprint = false;
       this.handlers = handlers;
       this.isTouchDevice = false;
 
@@ -54,6 +55,25 @@
           if (this.handlers.onInteract) this.handlers.onInteract();
         });
       }
+
+      const sprintBtn = document.getElementById('btn-mobile-sprint');
+      if (sprintBtn) {
+        const startSprint = (e) => {
+          e.preventDefault();
+          this.isTouchDevice = true;
+          this.touchSprint = true;
+          sprintBtn.classList.add('active');
+        };
+        const endSprint = (e) => {
+          e.preventDefault();
+          this.touchSprint = false;
+          sprintBtn.classList.remove('active');
+        };
+        sprintBtn.addEventListener('pointerdown', startSprint);
+        sprintBtn.addEventListener('pointerup', endSprint);
+        sprintBtn.addEventListener('pointercancel', endSprint);
+        sprintBtn.addEventListener('pointerleave', endSprint);
+      }
     }
 
     detach() {
@@ -69,8 +89,11 @@
       this.touchDirs.down = false;
       this.touchDirs.left = false;
       this.touchDirs.right = false;
+      this.touchSprint = false;
       if (typeof document !== 'undefined') {
-        document.querySelectorAll('.dpad-btn.active').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.dpad-btn.active, #btn-mobile-sprint.active').forEach((b) =>
+          b.classList.remove('active')
+        );
       }
     }
 
@@ -94,11 +117,42 @@
         return;
       }
 
+      if (code === 'KeyH') {
+        if (!e.repeat && this.handlers.onHint) {
+          this.handlers.onHint();
+        }
+        return;
+      }
+
+      if (code === 'KeyJ') {
+        if (!e.repeat && this.handlers.onJournal) {
+          this.handlers.onJournal();
+        }
+        return;
+      }
+
+      if (code === 'KeyM') {
+        if (!e.repeat && this.handlers.onToggleMinimap) {
+          this.handlers.onToggleMinimap();
+        }
+        return;
+      }
+
+      if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(code)) {
+        if (!e.repeat && this.handlers.onChartOptionIndex) {
+          this.handlers.onChartOptionIndex(Number(code.replace('Digit', '')) - 1);
+        }
+      }
+
       this.keys.add(code);
     }
 
     _onKeyUp(e) {
       this.keys.delete(e.code);
+    }
+
+    isSprinting() {
+      return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint;
     }
 
     getMovementVector() {

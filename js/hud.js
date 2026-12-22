@@ -18,13 +18,16 @@
       this.elClues = document.getElementById('hud-clues-text');
       this.elHealthText = document.getElementById('hud-health-text');
       this.elHealthFill = document.getElementById('hud-health-fill');
+      this.elStaminaFill = document.getElementById('hud-stamina-fill');
       this.elTimer = document.getElementById('hud-timer-text');
       this.elScore = document.getElementById('hud-score-text');
       this.elToast = document.getElementById('toast-banner');
+      this.elAchToast = document.getElementById('achievement-toast');
       this.elSoundBtn = document.getElementById('btn-hud-sound');
       this.elMenuSoundBtn = document.getElementById('btn-menu-sound');
       this.elMobileControls = document.getElementById('mobile-controls');
       this.toastTimer = null;
+      this.achTimer = null;
     }
 
     setVisible(visible) {
@@ -37,7 +40,19 @@
       this.elMobileControls.classList.toggle('hidden', !visible);
     }
 
-    update({ levelId, levelTitle, objective, cluesCollected, cluesTotal, health, maxHealth, timeRemaining, score }) {
+    update({
+      levelId,
+      levelTitle,
+      objective,
+      cluesCollected,
+      cluesTotal,
+      health,
+      maxHealth,
+      stamina = 100,
+      maxStamina = 100,
+      timeRemaining,
+      score,
+    }) {
       if (this.elLevel) this.elLevel.textContent = `L${levelId}: ${levelTitle}`;
       if (this.elObjective) this.elObjective.textContent = objective;
       if (this.elClues) this.elClues.textContent = `${cluesCollected} / ${cluesTotal}`;
@@ -47,6 +62,11 @@
       if (this.elHealthFill) {
         this.elHealthFill.style.width = `${pct}%`;
         this.elHealthFill.classList.toggle('low', pct <= 35);
+      }
+
+      const stamPct = Math.max(0, Math.min(100, (stamina / maxStamina) * 100));
+      if (this.elStaminaFill) {
+        this.elStaminaFill.style.width = `${stamPct}%`;
       }
 
       if (this.elTimer) {
@@ -79,6 +99,18 @@
       this.toastTimer = window.setTimeout(() => {
         if (this.elToast) this.elToast.classList.add('hidden');
       }, durationMs);
+    }
+
+    showAchievementToast(badge) {
+      if (!this.elAchToast || !badge) return;
+      this.elAchToast.innerHTML = `<span class="ach-icon">${badge.icon}</span><div><small>BADGE UNLOCKED</small><strong>${badge.title}</strong></div>`;
+      this.elAchToast.classList.remove('hidden');
+      if (this.achTimer) {
+        window.clearTimeout(this.achTimer);
+      }
+      this.achTimer = window.setTimeout(() => {
+        if (this.elAchToast) this.elAchToast.classList.add('hidden');
+      }, 3600);
     }
   }
 

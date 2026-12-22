@@ -9,6 +9,7 @@
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     CHART_INTERACTION: 'CHART_INTERACTION',
+    HELP_OPEN: 'HELP_OPEN',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
     GAME_OVER: 'GAME_OVER',
     FINAL_VICTORY: 'FINAL_VICTORY',
@@ -21,20 +22,30 @@
 
       this.sound = new NS.SoundManager();
       this.scoring = new NS.ScoringSystem();
+      this.achievements = new NS.AchievementSystem();
       this.levelManager = new NS.LevelManager();
       this.player = new NS.Player();
       this.hud = new NS.HUD();
       this.renderer = new NS.Renderer(this.canvas);
       this.chartSystem = new NS.ChartSystem(document.getElementById('chart-canvas'));
+      this.helpSystem = new NS.HelpSystem();
+      this.helpSystem.init();
 
       this.controls = new NS.Controls({
         onInteract: () => this.handleInteract(),
         onEscape: () => this.handleEscape(),
+        onHint: () => this.handleHintHotkey(),
+        onJournal: () => this.handleJournalHotkey(),
+        onToggleMinimap: () => this.toggleMinimap(),
+        onChartOptionIndex: (idx) => this.handleChartOptionKey(idx),
       });
 
       this.state = GAME_STATES.MAIN_MENU;
+      this.helpReturnState = GAME_STATES.MAIN_MENU;
       this.activeChart = null;
       this.isFinalChallengeModal = false;
+      this.showTableView = false;
+      this.hintShownForCurrentChart = false;
       this.nearestInteractable = null;
       this.lastFrameTime = 0;
       this.rafId = null;
@@ -43,7 +54,7 @@
 
       this.screens = {
         mainMenu: document.getElementById('screen-main-menu'),
-        instructions: document.getElementById('screen-instructions'),
+        help: document.getElementById('screen-help'),
         levelSelect: document.getElementById('screen-level-select'),
         chart: document.getElementById('screen-chart'),
         paused: document.getElementById('screen-paused'),
@@ -55,8 +66,16 @@
       this._bindUI();
       this.controls.attach();
       this.hud.updateSoundButtons(this.sound.enabled);
+      this._refreshMenuRank();
       this.setState(GAME_STATES.MAIN_MENU);
       this.startLoop();
+    }
+
+    _refreshMenuRank() {
+      const el = document.getElementById('menu-rank-pill');
+      if (el) {
+        el.textContent = `Rank: ${this.scoring.getDetectiveRank()}`;
+      }
     }
 
     _bindUI() {
@@ -67,7 +86,7 @@
 
       bind('btn-start-game', () => {
         this.sound.init();
-        const nextLevel = Math.min(4, this.scoring.progress.unlockedLevel || 1);
+        const nextLevel = Math.min(NS.TOTAL_LEVELS || 8, this.scoring.progress.unlockedLevel || 1);
         this.startLevel(nextLevel);
       });
 
@@ -79,14 +98,11 @@
 
       bind('btn-instructions', () => {
         this.sound.init();
-        this.screens.mainMenu.classList.add('hidden');
-        this.screens.instructions.classList.remove('hidden');
+        this.openHelp('guide');
       });
 
-      bind('btn-instructions-close', () => {
-        this.screens.instructions.classList.add('hidden');
-        this.screens.mainMenu.classList.remove('hidden');
-      });
+      bind('btn-help-close', () => this.closeHelp());
+      bind('btn-help-done', () => this.closeHelp());
 
       bind('btn-level-select-back', () => {
         this.setState(GAME_STATES.MAIN_MENU);
@@ -102,6 +118,10 @@
 
       bind('btn-menu-sound', toggleSound);
       bind('btn-hud-sound', toggleSound);
+      bind('btn-hud-hint', () => this.triggerCompassHint());
+      bind('btn-hud-journal', () => this.openHelp('journal'));
+      bind('btn-hud-map', () => this.toggleMinimap());
+
       bind('btn-hud-pause', () => {
         if (this.state === GAME_STATES.PLAYING) {
           this.setState(GAME_STATES.PAUSED);
@@ -113,6 +133,8 @@
           this.setState(GAME_STATES.PLAYING);
         }
       });
+
+      bind('btn-pause-help', () => this.openHelp('journal'));
 
       bind('btn-pause-restart', () => {
         if (this.levelManager.state) {
@@ -127,10 +149,12 @@
       bind('btn-chart-close', () => this.closeChartPanel());
       bind('btn-chart-return', () => this.closeChartPanel());
       bind('btn-chart-continue', () => this.closeChartPanel());
+      bind('btn-chart-table', () => this.toggleChartTableView());
+      bind('btn-chart-hint', () => this.revealChartHint());
 
       bind('btn-next-level', () => {
         const cur = this.levelManager.state ? this.levelManager.state.id : 1;
-        if (cur < 4) {
+        if (cur < (NS.TOTAL_LEVELS || 8)) {
           this.startLevel(cur + 1);
         } else {
           this.showFinalVictory();
@@ -159,7 +183,6 @@
 
       bind('btn-victory-menu', () => this.setState(GAME_STATES.MAIN_MENU));
 
-      // Allow clicking directly on nearby objects on canvas
       this.canvas.addEventListener('click', () => {
         if (this.state === GAME_STATES.PLAYING && this.nearestInteractable) {
           this.handleInteract();
@@ -177,14 +200,12 @@
     setState(newState) {
       this.state = newState;
 
-      // Clear any held keys whenever leaving PLAYING so player never drifts
       if (newState !== GAME_STATES.PLAYING) {
         this.controls.clearKeys();
       } else if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
 
-      // Hide all overlays
       Object.values(this.screens).forEach((el) => {
         if (el) el.classList.add('hidden');
       });
@@ -193,7 +214,8 @@
         GAME_STATES.PLAYING,
         GAME_STATES.PAUSED,
         GAME_STATES.CHART_INTERACTION,
-      ].includes(newState);
+        GAME_STATES.HELP_OPEN,
+      ].includes(newState) && Boolean(this.levelManager.state);
       this.hud.setVisible(showHud);
 
       const showMobile =
@@ -214,6 +236,7 @@
 
       switch (newState) {
         case GAME_STATES.MAIN_MENU:
+          this._refreshMenuRank();
           this.screens.mainMenu.classList.remove('hidden');
           break;
         case GAME_STATES.LEVEL_SELECT:
@@ -224,6 +247,9 @@
           break;
         case GAME_STATES.CHART_INTERACTION:
           this.screens.chart.classList.remove('hidden');
+          break;
+        case GAME_STATES.HELP_OPEN:
+          this.screens.help.classList.remove('hidden');
           break;
         case GAME_STATES.LEVEL_COMPLETE:
           this.screens.levelComplete.classList.remove('hidden');
@@ -237,6 +263,61 @@
           break;
         default:
           break;
+      }
+    }
+
+    openHelp(tab = 'guide') {
+      if (this.state === GAME_STATES.HELP_OPEN) return;
+      this.helpReturnState =
+        this.state === GAME_STATES.PAUSED ? GAME_STATES.PAUSED :
+        this.state === GAME_STATES.PLAYING ? GAME_STATES.PLAYING :
+        GAME_STATES.MAIN_MENU;
+      this.setState(GAME_STATES.HELP_OPEN);
+      this.helpSystem.open(tab, {
+        levelState: this.levelManager.state,
+        scoring: this.scoring,
+        achievements: this.achievements,
+      });
+    }
+
+    closeHelp() {
+      if (this.state !== GAME_STATES.HELP_OPEN) return;
+      this.helpSystem.close();
+      this.setState(this.helpReturnState || GAME_STATES.MAIN_MENU);
+    }
+
+    toggleMinimap() {
+      if (this.state !== GAME_STATES.PLAYING) return;
+      this.renderer.showMinimap = !this.renderer.showMinimap;
+      this.hud.showToast(
+        this.renderer.showMinimap ? 'Radar Minimap: ON' : 'Radar Minimap: OFF',
+        'info',
+        1400
+      );
+    }
+
+    triggerCompassHint() {
+      if (this.state !== GAME_STATES.PLAYING || !this.levelManager.state) return;
+      const target = this.levelManager.getPriorityTarget();
+      if (!target) return;
+      this.sound.playHint();
+      this.renderer.triggerCompassHint(4.5);
+      this.hud.showToast(`Compass pointing toward: ${target.label}`, 'clue', 2400);
+    }
+
+    handleHintHotkey() {
+      if (this.state === GAME_STATES.PLAYING) {
+        this.triggerCompassHint();
+      } else if (this.state === GAME_STATES.CHART_INTERACTION) {
+        this.revealChartHint();
+      }
+    }
+
+    handleJournalHotkey() {
+      if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
+        this.openHelp('journal');
+      } else if (this.state === GAME_STATES.HELP_OPEN) {
+        this.closeHelp();
       }
     }
 
@@ -285,7 +366,7 @@
           <p class="level-card-desc">${lvl.story}</p>
           <div class="level-card-meta">
             <span>${completed ? '<span class="status-tag-done">&#10004; Completed</span>' : unlocked ? 'Unlocked' : '<span class="status-tag-locked">&#128274; Locked</span>'} • Best: <strong>${best}</strong></span>
-            <button type="button" class="btn ${unlocked ? 'btn-primary' : 'btn-ghost'}" ${unlocked ? '' : 'disabled'}>
+            <button type="button" class="btn btn-sm ${unlocked ? 'btn-primary' : 'btn-ghost'}" ${unlocked ? '' : 'disabled'}>
               ${completed ? 'Replay' : unlocked ? 'Play' : 'Locked'}
             </button>
           </div>
@@ -307,6 +388,8 @@
         this.setState(GAME_STATES.PLAYING);
       } else if (this.state === GAME_STATES.CHART_INTERACTION) {
         this.closeChartPanel();
+      } else if (this.state === GAME_STATES.HELP_OPEN) {
+        this.closeHelp();
       }
     }
 
@@ -333,6 +416,8 @@
     openChartPanel(chart, isFinalMystery = false) {
       this.activeChart = chart;
       this.isFinalChallengeModal = isFinalMystery;
+      this.showTableView = false;
+      this.hintShownForCurrentChart = false;
       this.setState(GAME_STATES.CHART_INTERACTION);
 
       const tagEl = document.getElementById('chart-station-tag');
@@ -341,8 +426,12 @@
       const questionEl = document.getElementById('chart-question');
       const optionsEl = document.getElementById('chart-options');
       const feedbackEl = document.getElementById('chart-feedback');
+      const hintBoxEl = document.getElementById('chart-hint-box');
       const continueBtn = document.getElementById('btn-chart-continue');
       const chartCanvas = document.getElementById('chart-canvas');
+      const tableView = document.getElementById('chart-table-view');
+      const tableBtn = document.getElementById('btn-chart-table');
+      const hintBtn = document.getElementById('btn-chart-hint');
       const deductionView = document.getElementById('chart-deduction-view');
 
       tagEl.textContent = chart.stationTag || 'DATA CHART';
@@ -351,10 +440,15 @@
       questionEl.textContent = chart.question;
 
       feedbackEl.classList.add('hidden');
+      hintBoxEl.classList.add('hidden');
       continueBtn.classList.add('hidden');
+      tableView.classList.add('hidden');
+      tableBtn.textContent = 'Data Table';
+      hintBtn.disabled = Boolean(chart.solved);
 
       if (chart.type === 'deduction') {
         chartCanvas.classList.add('hidden');
+        tableBtn.classList.add('hidden');
         deductionView.classList.remove('hidden');
         deductionView.innerHTML = chart.cluesSummary
           .map(
@@ -367,12 +461,13 @@
           .join('');
       } else {
         deductionView.classList.add('hidden');
+        tableBtn.classList.remove('hidden');
         chartCanvas.classList.remove('hidden');
         this.chartSystem.render(chart, true);
       }
 
       optionsEl.innerHTML = '';
-      const letters = ['A', 'B', 'C', 'D'];
+      const letters = ['1', '2', '3', '4'];
       chart.options.forEach((optText, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -399,11 +494,58 @@
       }
     }
 
+    toggleChartTableView() {
+      if (!this.activeChart || this.activeChart.type === 'deduction') return;
+      const chartCanvas = document.getElementById('chart-canvas');
+      const tableView = document.getElementById('chart-table-view');
+      const tableBtn = document.getElementById('btn-chart-table');
+
+      this.showTableView = !this.showTableView;
+      if (this.showTableView) {
+        chartCanvas.classList.add('hidden');
+        tableView.innerHTML = this.chartSystem.buildTableHTML(this.activeChart);
+        tableView.classList.remove('hidden');
+        tableBtn.textContent = 'Show Chart';
+      } else {
+        tableView.classList.add('hidden');
+        chartCanvas.classList.remove('hidden');
+        tableBtn.textContent = 'Data Table';
+        this.chartSystem.render(this.activeChart, false);
+      }
+    }
+
+    revealChartHint() {
+      if (!this.activeChart || this.activeChart.solved || this.hintShownForCurrentChart) return;
+      const hintBoxEl = document.getElementById('chart-hint-box');
+      const hintBtn = document.getElementById('btn-chart-hint');
+      const res = this.scoring.recordHintUsed();
+      this.hintShownForCurrentChart = true;
+      hintBtn.disabled = true;
+      this.sound.playHint();
+
+      const costLabel = res.isFree ? 'Partner Hint (Free):' : 'Partner Hint (-10 pts):';
+      hintBoxEl.innerHTML = `<strong>${costLabel}</strong> ${this.activeChart.hint || 'Compare the data labels carefully.'}`;
+      hintBoxEl.classList.remove('hidden');
+      this._syncHUD();
+    }
+
+    handleChartOptionKey(idx) {
+      if (this.state !== GAME_STATES.CHART_INTERACTION || !this.activeChart || this.activeChart.solved) {
+        return;
+      }
+      const optionsEl = document.getElementById('chart-options');
+      const btns = optionsEl ? optionsEl.querySelectorAll('button') : [];
+      if (btns[idx] && !btns[idx].disabled) {
+        btns[idx].click();
+      }
+    }
+
     _submitChartAnswer(selectedOption, clickedBtn, optionsEl) {
       if (!this.activeChart || this.activeChart.solved) return;
 
       const feedbackEl = document.getElementById('chart-feedback');
       const continueBtn = document.getElementById('btn-chart-continue');
+      const hintBtn = document.getElementById('btn-chart-hint');
       const isCorrect = selectedOption === this.activeChart.correctAnswer;
 
       if (isCorrect) {
@@ -411,10 +553,19 @@
         Array.from(optionsEl.querySelectorAll('button')).forEach((b) => {
           b.disabled = true;
         });
+        if (hintBtn) hintBtn.disabled = true;
 
         const scoreRes = this.scoring.recordCorrectAnswer(this.activeChart.id);
         this.sound.playCorrect();
         this.renderer.triggerFlash('#22c55e', 0.28);
+
+        if (scoreRes.isFirstAttempt) {
+          const unlockedAch = this.achievements.unlock('sharp_mind');
+          if (unlockedAch) {
+            this.sound.playAchievement();
+            this.hud.showAchievementToast(unlockedAch);
+          }
+        }
 
         const bonusNote = scoreRes.duplicate
           ? ''
@@ -443,7 +594,6 @@
         this._syncHUD();
       } else {
         clickedBtn.classList.remove('wrong');
-        // Force reflow to replay shake animation
         void clickedBtn.offsetWidth;
         clickedBtn.classList.add('wrong');
 
@@ -451,7 +601,7 @@
         this.sound.playWrong();
         this.renderer.triggerFlash('#ef4444', 0.25);
 
-        feedbackEl.textContent = `Not quite right (-20 pts). Inspect the data labels again and retry!`;
+        feedbackEl.textContent = 'Not quite right (-20 pts). Inspect the data labels or use Partner Hint!';
         feedbackEl.className = 'chart-feedback err';
         feedbackEl.classList.remove('hidden');
         this._syncHUD();
@@ -508,15 +658,43 @@
       } else if (this.levelManager.state.exit.unlocked) {
         const exitMsg =
           this.levelManager.state.finalChallenge
-            ? 'All clues found! Inspect the Final Vault!'
+            ? `All clues found! Inspect ${this.levelManager.state.exit.label}!`
             : this.levelManager.state.exit.type === 'terminal'
-            ? 'All 3 sequential clues found! Activate the Central Terminal!'
+            ? `All sequential clues found! Activate ${this.levelManager.state.exit.label}!`
             : 'All evidence collected! Exit Door is now OPEN!';
         this.hud.showToast(exitMsg, 'success', 3200);
       } else {
         this.hud.showToast(`Collected ${ev.label}!`, 'clue', 2200);
       }
 
+      this._syncHUD();
+    }
+
+    _attemptCollectPickup(pickup) {
+      const collected = this.levelManager.collectPickup(pickup.id);
+      if (!collected) return;
+
+      this.sound.playPickup();
+      this.scoring.recordPickupCollected(pickup.id);
+      const cx = pickup.x + pickup.w / 2;
+      const cy = pickup.y + pickup.h / 2;
+
+      if (pickup.type === 'medkit') {
+        const healed = this.player.heal(25);
+        this.renderer.spawnBurst(cx, cy, '#4ade80', 14);
+        this.renderer.spawnFloatingText(cx, cy - 8, `+${healed} HP`, '#4ade80');
+        this.hud.showToast('Medkit collected! +25 HP & +25 pts', 'success', 2000);
+      } else if (pickup.type === 'coffee') {
+        this.levelManager.state.timeRemaining += 15;
+        this.renderer.spawnBurst(cx, cy, '#fbbf24', 14);
+        this.renderer.spawnFloatingText(cx, cy - 8, '+15s TIME', '#fbbf24');
+        this.hud.showToast('Espresso Boost! +15 seconds & +25 pts', 'clue', 2000);
+      } else if (pickup.type === 'shield') {
+        this.player.activateShield(5.5);
+        this.renderer.spawnBurst(cx, cy, '#38bdf8', 14);
+        this.renderer.spawnFloatingText(cx, cy - 8, 'SHIELD 5.5s', '#38bdf8');
+        this.hud.showToast('Badge Shield active for 5.5s!', 'info', 2000);
+      }
       this._syncHUD();
     }
 
@@ -539,7 +717,21 @@
       const completion = this.scoring.recordLevelComplete(levelState.id);
       const clues = this.levelManager.getCluesSummary();
 
-      if (levelState.id === 4) {
+      const newBadges = this.achievements.evaluateLevelCompletion({
+        levelId: levelState.id,
+        health: this.player.health,
+        maxHealth: this.player.maxHealth,
+        timeRemaining: levelState.timeRemaining,
+        totalScore: completion.totalScore,
+        completedCount: this.scoring.progress.completedLevels.length,
+      });
+
+      if (newBadges.length > 0) {
+        this.sound.playAchievement();
+        this.hud.showAchievementToast(newBadges[0]);
+      }
+
+      if (levelState.id >= (NS.TOTAL_LEVELS || 8)) {
         this.sound.playVictory();
         this.showFinalVictory();
         return;
@@ -580,7 +772,6 @@
     }
 
     _triggerGameOver(reason) {
-      const levelState = this.levelManager.state;
       const clues = this.levelManager.getCluesSummary();
       this.sound.playGameOver();
 
@@ -602,6 +793,8 @@
         cluesTotal: clues.total,
         health: this.player.health,
         maxHealth: this.player.maxHealth,
+        stamina: this.player.stamina,
+        maxStamina: this.player.maxStamina,
         timeRemaining: lvl.timeRemaining,
         score: this.scoring.levelScore,
       });
@@ -615,7 +808,6 @@
         this.seqFeedbackCooldown = Math.max(0, this.seqFeedbackCooldown - dt);
       }
 
-      // Countdown timer
       lvl.timeRemaining -= dt;
       if (lvl.timeRemaining <= 0) {
         lvl.timeRemaining = 0;
@@ -624,8 +816,6 @@
         return;
       }
 
-      // Player movement & solid obstacle collisions
-      // Chart stations are solid; exit/vault is solid while locked OR while waiting for final mystery interaction
       const solidObstacles = lvl.obstacles.concat(
         lvl.charts.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h, solid: true }))
       );
@@ -643,9 +833,23 @@
 
       this.player.update(dt, this.controls, solidObstacles, this.bounds, this.sound);
 
-      // Update hazards & check collision
       this.levelManager.updateHazards(dt);
-      const playerBox = { x: this.player.x + 3, y: this.player.y + 3, w: this.player.w - 6, h: this.player.h - 6 };
+      const playerBox = {
+        x: this.player.x + 3,
+        y: this.player.y + 3,
+        w: this.player.w - 6,
+        h: this.player.h - 6,
+      };
+
+      // Pickups
+      for (let i = 0; i < (lvl.pickups || []).length; i += 1) {
+        const p = lvl.pickups[i];
+        if (!p.collected && NS.Collision.rectsOverlap(playerBox, p)) {
+          this._attemptCollectPickup(p);
+        }
+      }
+
+      // Hazards
       for (let i = 0; i < lvl.hazards.length; i += 1) {
         const haz = lvl.hazards[i];
         if (NS.Collision.circleIntersectsRect(haz.x, haz.y, haz.r - 2, playerBox)) {
@@ -659,14 +863,14 @@
 
             if (this.player.health <= 0) {
               this._syncHUD();
-              this._triggerGameOver('Too many security scanner hits! Watch their patrol lanes.');
+              this._triggerGameOver('Too many security scanner hits! Use Shift to sprint past patrol lanes.');
               return;
             }
           }
         }
       }
 
-      // Auto-collect unlocked evidence when walking right onto it
+      // Evidence walk-over collection
       for (let i = 0; i < lvl.evidence.length; i += 1) {
         const ev = lvl.evidence[i];
         if (ev.unlocked && !ev.collected && NS.Collision.rectsOverlap(playerBox, ev)) {
@@ -674,13 +878,16 @@
         }
       }
 
-      // Auto-enter unlocked Exit Door / Terminal (once any final mystery modal is solved)
-      if (lvl.exit.unlocked && (!lvl.finalChallenge || lvl.finalChallenge.solved) && NS.Collision.rectsOverlap(playerBox, lvl.exit)) {
+      // Exit activation
+      if (
+        lvl.exit.unlocked &&
+        (!lvl.finalChallenge || lvl.finalChallenge.solved) &&
+        NS.Collision.rectsOverlap(playerBox, lvl.exit)
+      ) {
         this._attemptActivateExit();
         return;
       }
 
-      // Find nearest interactable for prompt bubble & [E] action
       const interactables = [];
       lvl.charts.forEach((c) => {
         if (c.visible) {
@@ -729,7 +936,7 @@
         });
       }
 
-      this.nearestInteractable = NS.Collision.findNearestInteractable(this.player, interactables, 68);
+      this.nearestInteractable = NS.Collision.findNearestInteractable(this.player, interactables, 76);
       this._syncHUD();
     }
 
@@ -738,7 +945,7 @@
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       const colors = ['#facc15', '#38bdf8', '#4ade80', '#f472b6', '#a78bfa'];
-      const pieces = Array.from({ length: 65 }, () => ({
+      const pieces = Array.from({ length: 70 }, () => ({
         x: Math.random() * canvas.width,
         y: Math.random() * canvas.height - canvas.height,
         w: 6 + Math.random() * 6,
@@ -791,7 +998,13 @@
         this.renderer.updateEffects(dt);
 
         if (this.levelManager.state) {
-          this.renderer.drawScene(this.levelManager.state, this.player, this.nearestInteractable);
+          const priorityTarget = this.levelManager.getPriorityTarget();
+          this.renderer.drawScene(
+            this.levelManager.state,
+            this.player,
+            this.nearestInteractable,
+            priorityTarget
+          );
         }
 
         this.rafId = requestAnimationFrame(loop);

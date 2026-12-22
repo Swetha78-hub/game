@@ -87,6 +87,7 @@
         options: ['Detective A', 'Detective B', 'Detective C', 'Detective D'],
         correctAnswer: 'Detective B',
         explanation: 'Detective B solved 18 cases (the tallest bar). Clue 1 points to Detective B’s wing at HQ!',
+        hint: 'Compare the four bars (12, 18, 9, 15) to find the largest case count.',
         unlocksEvidence: 'l4_ev1',
         initiallyUnlocked: true,
       },
@@ -111,6 +112,7 @@
         options: ['Documents', 'Photographs', 'Objects', 'Digital files'],
         correctAnswer: 'Photographs',
         explanation: 'Photographs make up exactly 30% of the evidence, showing the blueprint of the HQ Vault.',
+        hint: 'Check the legend on the right side of the pie chart for the slice labeled 30%.',
         unlocksEvidence: 'l4_ev2',
         initiallyUnlocked: true,
       },
@@ -138,6 +140,7 @@
         options: ['February', 'March', 'April', 'May'],
         correctAnswer: 'May',
         explanation: 'Temperature peaked at 30°C in May—matching the HQ Vault thermal scan!',
+        hint: 'Look for the highest peak on the temperature line chart.',
         unlocksEvidence: 'l4_ev3',
         initiallyUnlocked: true,
       },
@@ -196,7 +199,12 @@
       correctAnswer: 'Detective Headquarters',
       explanation:
         'All three clues converge on Detective Headquarters: Detective B works there, the Photographs show its vault, and the May 30°C thermal spike came from its vault server!',
+      hint: 'Detective B’s unit, the vault blueprint photos, and the May thermal server spike all belong to one building.',
     },
+    pickups: [
+      { id: 'l4_med1', type: 'medkit', x: 472, y: 266, w: 28, h: 28, label: 'Medkit (+25 HP)' },
+      { id: 'l4_sh1', type: 'shield', x: 220, y: 266, w: 28, h: 28, label: 'Badge Shield (5s)' },
+    ],
     exit: {
       x: 840,
       y: 242,
